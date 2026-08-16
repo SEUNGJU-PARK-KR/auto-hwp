@@ -38,6 +38,27 @@ describe("bounded loopback sessions", () => {
     expect(createSessionStore(options).size()).toBe(0);
   });
 
+  it("clears an OpenRouter secret before status and rotation, without reviving it after expiry", () => {
+    let now = 0;
+    let entropy = 20;
+    const store = createSessionStore({ now: () => now, randomBytes: () => new Uint8Array(32).fill(entropy++) });
+    const created = store.create(false);
+    expect(store.setOpenRouterKey(created.id, "secret-never-public")).toBe(true);
+    expect(store.getOpenRouterKey(created.id)).toBe("secret-never-public");
+
+    expect(store.clearOpenRouterKey(created.id)).toBe(true);
+    expect(store.getOpenRouterKey(created.id)).toBeUndefined();
+    expect(store.publicStatus(created.id)).toEqual({ connectedProviders: [] });
+    const rotated = store.rotate(created.id, false);
+    expect(rotated).toBeDefined();
+    expect(rotated === undefined ? undefined : store.getOpenRouterKey(rotated.id)).toBeUndefined();
+    expect(store.clearOpenRouterKey("missing-session")).toBe(false);
+
+    now = 3_600_000;
+    expect(store.cleanup()).toBe(1);
+    expect(rotated === undefined ? undefined : store.clearOpenRouterKey(rotated.id)).toBe(false);
+  });
+
   it("allows distinct lanes but rejects concurrent same-provider lane work", () => {
     const store = createSessionStore({ now: () => 0, randomBytes: () => crypto.getRandomValues(new Uint8Array(32)) });
     const session = store.create(false);

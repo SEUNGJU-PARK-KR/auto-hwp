@@ -129,6 +129,99 @@ describe("shell-free bounded process supervisor", () => {
     await expect(run).rejects.toMatchObject({ code: "runtime_failed" });
   });
 
+  it("passes bounded UTF-8 stdin as data without placing it in argv or child environment", async () => {
+    const runtime = fakeRuntime();
+    const sentinel = "stdin-sentinel-한글-$();&|";
+    const run = runtime.supervisor.run({ executable: "codex.exe", argv: ["exec", "--ephemeral"], lane: "edit", env: { PATH: "bin" }, stdin: sentinel, parse: () => "complete" });
+
+    const request = runtime.processes[0]?.request;
+    expect(request?.argv).toEqual(["exec", "--ephemeral"]);
+    expect(request?.env).not.toContain(sentinel);
+    expect(Buffer.from(request?.stdin ?? []).toString("utf8")).toBe(sentinel);
+    runtime.processes[0]?.callbacks.exit(0);
+    await expect(run).resolves.toBe("complete");
+
+    const oversized = runtime.supervisor.run({ executable: "codex.exe", argv: ["exec"], lane: "edit", env: {}, stdin: "x".repeat(65_537), parse: () => true });
+    await expect(oversized).rejects.toMatchObject({ code: "invalid_request" });
+    expect(runtime.processes).toHaveLength(1);
+
+    const malformed = { executable: "codex.exe", argv: ["exec"], lane: "edit" as const, env: {}, stdin: "valid", parse: () => true };
+    Object.defineProperty(malformed, "stdin", { value: 42 });
+    const invalid = runtime.supervisor.run(malformed);
+    await expect(invalid).rejects.toMatchObject({ code: "invalid_request" });
+    expect(runtime.processes).toHaveLength(1);
+  });
+
+  it("reports stdout progress while active and terminates once when stdin or progress handling fails", async () => {
+    const runtime = fakeRuntime();
+    const progress: string[] = [];
+    let settled = false;
+    const active = runtime.supervisor
+      .run({
+        executable: "copilot.exe",
+        argv: ["login"],
+        lane: "auth",
+        env: {},
+        onStdout: (chunk) => {
+          expect(settled).toBe(false);
+          progress.push(Buffer.from(chunk).toString("utf8"));
+        },
+        parse: (stdout) => stdout,
+      })
+      .then((value) => {
+        settled = true;
+        return value;
+      });
+    runtime.processes[0]?.callbacks.stdout(Buffer.from("first delayed chunk"));
+    runtime.processes[0]?.callbacks.stdout(Buffer.from("second delayed chunk"));
+    expect(progress).toEqual(["first delayed chunk", "second delayed chunk"]);
+    runtime.processes[0]?.callbacks.exit(0);
+    await expect(active).resolves.toBe("first delayed chunksecond delayed chunk");
+    runtime.processes[0]?.callbacks.stdout(Buffer.from("post-exit"));
+    expect(progress).toEqual(["first delayed chunk", "second delayed chunk"]);
+
+    const failed = runtime.supervisor.run({
+      executable: "copilot.exe",
+      argv: ["login"],
+      lane: "auth",
+      env: {},
+      tempDirectory: "temp-progress-failure",
+      onStdout: () => {
+        throw new Error("private device code");
+      },
+      parse: () => "misleading-success",
+    });
+    runtime.processes[1]?.callbacks.stdout(Buffer.from("verification"));
+    runtime.processes[1]?.callbacks.exit(0);
+    await expect(failed).rejects.toMatchObject({ code: "runtime_failed" });
+    expect(runtime.terminated).toEqual([102]);
+    expect(runtime.removed).toEqual(["temp-progress-failure"]);
+
+    const stdinFailure = runtime.supervisor.run({ executable: "codex.exe", argv: ["exec"], lane: "edit", env: {}, tempDirectory: "temp-stdin-failure", stdin: "sentinel", parse: () => true });
+    runtime.processes[2]?.callbacks.stdinError?.(new Error("EPIPE fake secret"));
+    runtime.processes[2]?.callbacks.exit(0);
+    await expect(stdinFailure).rejects.toMatchObject({ code: "runtime_failed" });
+    expect(runtime.terminated).toEqual([102, 103]);
+    expect(runtime.removed).toEqual(["temp-progress-failure", "temp-stdin-failure"]);
+  });
+
+  it("does not publish stdout progress after the aggregate output limit", async () => {
+    const runtime = fakeRuntime();
+    const progress: string[] = [];
+    const run = runtime.supervisor.run({
+      executable: "tool",
+      argv: [],
+      lane: "edit",
+      env: {},
+      onStdout: (chunk) => progress.push(Buffer.from(chunk).toString("utf8")),
+      parse: () => true,
+    });
+    runtime.processes[0]?.callbacks.stdout(Buffer.alloc(1_048_577));
+    await expect(run).rejects.toMatchObject({ code: "runtime_output_limit" });
+    expect(progress).toEqual([]);
+    expect(runtime.terminated).toEqual([101]);
+  });
+
   it("models the Windows tree-kill invocation without a shell", () => {
     expect(windowsTreeKillSpec(4321)).toEqual({ executable: "taskkill.exe", argv: ["/PID", "4321", "/T", "/F"], shell: false });
   });

@@ -34,6 +34,7 @@ export interface SessionStore {
   get(id: string): PublicSessionStatus | undefined;
   setOpenRouterKey(id: string, key: string): boolean;
   getOpenRouterKey(id: string): string | undefined;
+  clearOpenRouterKey(id: string): boolean;
   setJobSecret(id: string, name: string, secret: string): boolean;
   takeJobSecret(id: string, name: string): string | undefined;
   publicStatus(id: string): PublicSessionStatus | undefined;
@@ -121,6 +122,12 @@ export function createSessionStore(options: StoreOptions): SessionStore {
     },
     getOpenRouterKey(id) {
       return lookup(id)?.secrets.openRouterKey;
+    },
+    clearOpenRouterKey(id) {
+      const record = lookup(id);
+      if (record === undefined) return false;
+      record.secrets.openRouterKey = undefined;
+      return true;
     },
     setJobSecret(id, name, secret) {
       const record = lookup(id);

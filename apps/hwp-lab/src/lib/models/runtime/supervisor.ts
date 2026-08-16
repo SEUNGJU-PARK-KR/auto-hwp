@@ -2,6 +2,7 @@ import { ModelRuntimeError } from "./errors";
 import type { PublicErrorCode } from "./schemas";
 
 const OUTPUT_LIMIT_BYTES = 1_048_576;
+export const MAX_STDIN_BYTES = 65_536;
 const LANE_TIMEOUT_MS = { auth: 600_000, edit: 25_000 } as const;
 const CHILD_ENV_KEYS = new Set([
   "APPDATA",
@@ -34,11 +35,13 @@ export type SpawnRequest = {
   readonly env: NodeJS.ProcessEnv;
   readonly shell: false;
   readonly windowsHide: true;
+  readonly stdin: Uint8Array | undefined;
 };
 
 export type SpawnCallbacks = {
   readonly stdout: (chunk: Uint8Array) => void;
   readonly stderr: (chunk: Uint8Array) => void;
+  readonly stdinError: (error: Error) => void;
   readonly error: (error: Error) => void;
   readonly exit: (code: number | null) => void;
 };
@@ -53,7 +56,7 @@ type SupervisorDependencies = {
   readonly platform: NodeJS.Platform;
 };
 
-type RunRequest<Result> = {
+export type RunRequest<Result> = {
   readonly executable: string;
   readonly argv: readonly string[];
   readonly lane: "auth" | "edit";
@@ -61,6 +64,8 @@ type RunRequest<Result> = {
   readonly cwd?: string;
   readonly tempDirectory?: string;
   readonly signal?: AbortSignal;
+  readonly stdin?: string;
+  readonly onStdout?: (chunk: Uint8Array) => void;
   readonly parse: (stdout: string) => Result;
 };
 
@@ -104,10 +109,19 @@ export function windowsTreeKillSpec(pid: number): { readonly executable: "taskki
   return { executable: "taskkill.exe", argv: ["/PID", String(pid), "/T", "/F"], shell: false };
 }
 
+function encodeStdin(stdin: string | undefined): Uint8Array | undefined {
+  if (stdin === undefined) return undefined;
+  if (typeof stdin !== "string") throw new RuntimeBoundaryError("invalid_request");
+  const bytes = Buffer.from(stdin, "utf8");
+  if (bytes.byteLength > MAX_STDIN_BYTES) throw new RuntimeBoundaryError("invalid_request");
+  return bytes;
+}
+
 export function createProcessSupervisor(dependencies: SupervisorDependencies): ProcessSupervisor {
   return {
     async run<Result>(request: RunRequest<Result>): Promise<Result> {
       try {
+        const stdin = encodeStdin(request.stdin);
         return await new Promise<Result>((resolve, reject) => {
           let settled = false;
           let stopping = false;
@@ -141,14 +155,25 @@ export function createProcessSupervisor(dependencies: SupervisorDependencies): P
               },
             );
           };
-          const append = (target: Uint8Array[] | undefined, chunk: Uint8Array): void => {
-            if (settled) return;
+          const append = (target: Uint8Array[] | undefined, chunk: Uint8Array): boolean => {
+            if (settled || stopping) return false;
             outputBytes += chunk.byteLength;
             if (outputBytes > OUTPUT_LIMIT_BYTES) {
               stop("runtime_output_limit");
-              return;
+              return false;
             }
             target?.push(chunk);
+            return true;
+          };
+          const appendStdout = (chunk: Uint8Array): void => {
+            if (!append(undefined, chunk)) return;
+            try {
+              request.onStdout?.(chunk);
+            } catch {
+              stop("runtime_failed");
+              return;
+            }
+            stdout.push(chunk);
           };
           const onAbort = (): void => stop("runtime_cancelled");
           const timeout = setTimeout(() => stop("runtime_timeout"), LANE_TIMEOUT_MS[request.lane]);
@@ -167,10 +192,12 @@ export function createProcessSupervisor(dependencies: SupervisorDependencies): P
                 env: childEnvironment(request.env),
                 shell: false,
                 windowsHide: true,
+                stdin,
               },
               {
-                stdout: (chunk) => append(stdout, chunk),
+                stdout: appendStdout,
                 stderr: (chunk) => append(undefined, chunk),
+                stdinError: () => stop("runtime_failed"),
                 error: (error) => {
                   if (!stopping) finish({ error: new RuntimeBoundaryError(mapSpawnError(error)) });
                 },

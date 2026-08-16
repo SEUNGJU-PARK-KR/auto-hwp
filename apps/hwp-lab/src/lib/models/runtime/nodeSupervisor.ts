@@ -11,19 +11,28 @@ import {
 } from "./supervisor";
 
 const nodeSpawn: SpawnAdapter = (request, callbacks) => {
-  const stdio: ["ignore", "pipe", "pipe"] = ["ignore", "pipe", "pipe"];
-  const child = spawn(request.executable, [...request.argv], {
-    cwd: request.cwd,
-    env: request.env,
-    shell: request.shell,
-    windowsHide: request.windowsHide,
-    detached: process.platform !== "win32",
-    stdio,
-  });
+  const options = { cwd: request.cwd, env: request.env, shell: request.shell, windowsHide: request.windowsHide, detached: process.platform !== "win32" };
+  const child =
+    request.stdin === undefined
+      ? spawn(request.executable, [...request.argv], { ...options, stdio: ["ignore", "pipe", "pipe"] })
+      : spawn(request.executable, [...request.argv], { ...options, stdio: ["pipe", "pipe", "pipe"] });
   child.stdout.on("data", callbacks.stdout);
   child.stderr.on("data", callbacks.stderr);
   child.once("error", callbacks.error);
   child.once("exit", callbacks.exit);
+  if (request.stdin !== undefined) {
+    const stdin = child.stdin;
+    if (stdin === null) {
+      queueMicrotask(() => callbacks.stdinError(new Error("child stdin unavailable")));
+    } else {
+      stdin.once("error", callbacks.stdinError);
+      try {
+        stdin.end(request.stdin);
+      } catch (error) {
+        queueMicrotask(() => callbacks.stdinError(error instanceof Error ? error : new Error("child stdin write failed")));
+      }
+    }
+  }
   return {
     pid: child.pid,
     kill: () => {
