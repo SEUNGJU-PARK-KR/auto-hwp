@@ -1,5 +1,5 @@
 import { ModelRuntimeError, toPublicError } from "../../runtime/errors";
-import { checkLocalCapability, guardMutation, noStoreHeaders, type LocalControlEnvironment } from "../../runtime/guards";
+import { guardRead, guardMutation, noStoreHeaders, type LocalControlEnvironment } from "../../runtime/guards";
 import { readSessionCookie, type CreatedSession, type SessionStore } from "../../runtime/session";
 import type { CodexService } from "./service";
 
@@ -29,7 +29,7 @@ function getOrCreateSession(request: Request, sessions: SessionStore): { readonl
 }
 
 function readGuard(request: Request, environment: LocalControlEnvironment): Response | undefined {
-  const guarded = checkLocalCapability(request.headers.get("host"), environment);
+  const guarded = guardRead(request, environment);
   return guarded.ok ? undefined : jsonError(new ModelRuntimeError(guarded.error), 404);
 }
 

@@ -51,7 +51,7 @@ export default function PrivacyPage() {
                 <tr>
                   <th>선택적 데모 AI 편집</th>
                   <td>지시문, 문서 프로필, 본문 발췌, 표 내용, 선택 위치</td>
-                  <td>오토한글 Vercel 프록시를 거쳐 OpenRouter의 ZDR 가능 경로로 요청 시점에 전송</td>
+                  <td>오토한글 Vercel 프록시를 거쳐 OpenRouter로 요청 시점에 전송. ZDR 여부는 선택 모델·라우트의 확인 가능한 메타데이터가 있을 때만 판단</td>
                 </tr>
                 <tr>
                   <th>남용 방지</th>
@@ -96,8 +96,8 @@ export default function PrivacyPage() {
               AI 문맥은 전송되지만, 오토한글(auto-hwp)은 원본 문서·전송된 문맥·AI 응답을 자체
               데이터베이스나 스토리지에 저장·보유하지 않습니다.
             </strong>{" "}
-            OpenRouter 요청은 zero-data-retention 제공자를 요구하며 해당 경로가 없으면 실패하도록 구성돼
-            있습니다. 다만 Vercel·OpenRouter·Upstash 같은 인프라 처리자는 보안 및 운영을 위해 HTTP 메타데이터를
+            공개 데모의 OpenRouter 경로는 모델·라우트별 ZDR을 여기서 보장하지 않습니다. 해당 보장은 선택한
+            모델·라우트의 서버 확인 메타데이터가 있을 때만 따릅니다. 다만 Vercel·OpenRouter·Upstash 같은 인프라 처리자는 보안 및 운영을 위해 HTTP 메타데이터를
             각자 정책에 따라 처리할 수 있습니다.
           </p>
           <p>
@@ -109,6 +109,27 @@ export default function PrivacyPage() {
             전에 거부하며, 첨부 기반 작업이 필요하면 자신의 BYOK 프록시에서 별도 정책을 정해야 합니다.
           </p>
           <PrivacyControls />
+        </section>
+
+        <section>
+          <h2>로컬 모델 공급자를 직접 선택할 때</h2>
+          <p>
+            Models에서 OpenRouter, GitHub Copilot 또는 ChatGPT/Codex 모델을 명시 선택하면 공개 데모 동의와 별도로,
+            해당 공급자로 처음 문서 문맥을 보내기 직전에 처리자·전송 데이터·가능한 요금·기능 한계·자격 증명 보관과
+            연결 해제 범위를 보여 주고 동의를 받습니다. 동의하지 않으면 AI 편집 HTTP 요청이나 선택 공급자 호출은 하지 않습니다.
+          </p>
+          <p>
+            OpenRouter는 OpenRouter 및 선택된 모델 제공자에게 지시문, 제한된 대화 기록, 표시된 문서 문맥과 요청 첨부를
+            전달할 수 있으며, ZDR을 일반적으로 약속하지 않습니다. Copilot과 Codex의 현재 편집 경로는 텍스트 문맥만
+            지원하고 이미지 입력·웹 검색은 전송 전에 거부합니다. 각 공급자의 모델·요금·보유 정책은 선택한 계정과 라우트에
+            따라 달라질 수 있습니다.
+          </p>
+          <p>
+            OpenRouter 키는 이 로컬 서버의 메모리 세션에만 남고 연결 해제나 서버 재시작 때 사라집니다. Copilot 연결 해제는
+            AutoHwp 세션과 클라이언트만 해제하며 전역 GitHub·Copilot 로그인은 삭제하지 않습니다. Codex 로그인 정보는
+            기존 데스크톱 Codex와 분리된 AutoHwp 전용 로컬 CODEX_HOME에만 남고, AutoHwp 로그인 해제로 그 격리된
+            로그인만 지웁니다.
+          </p>
         </section>
 
         <section>

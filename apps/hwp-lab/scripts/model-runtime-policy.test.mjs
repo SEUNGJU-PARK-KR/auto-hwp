@@ -80,4 +80,26 @@ assert.match(licenseCheck, /LICENSE\.md/);
 // Then: it is allowed only by the existing development branch, never production.
 assert.match(nextConfig, /isDevelopment \? " https:\/\/unpkg\.com" : ""/);
 
+// Given: pinned native provider runtimes.
+// When: Next prepares the production server bundle.
+// Then: it externalizes and traces the exact runtime packages instead of placing them in client code.
+for (const packageName of [
+  "@github/copilot-sdk",
+  "@github/copilot",
+  "@github/copilot-win32-x64",
+  "@github/copilot-win32-arm64",
+  "@github/copilot-darwin-x64",
+  "@github/copilot-darwin-arm64",
+  "@github/copilot-linux-x64",
+  "@github/copilot-linux-arm64",
+  "@github/copilot-linuxmusl-x64",
+  "@github/copilot-linuxmusl-arm64",
+  "@openai/codex",
+]) {
+  assert.equal(nextConfig.includes(`"${packageName}"`), true, `${packageName} must be server-external`);
+}
+assert.match(nextConfig, /outputFileTracingIncludes/);
+assert.match(nextConfig, /@github\/copilot-\*\/\*\*/);
+assert.match(nextConfig, /@openai\/codex\/\*\*/);
+
 console.log(`model-runtime baseline passed for ${appRoot}`);

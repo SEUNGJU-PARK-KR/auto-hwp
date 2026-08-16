@@ -37,9 +37,32 @@ export function checkLocalCapability(host: string | null, environment: LocalCont
   }
 }
 
-export function guardMutation(request: Request, environment: LocalControlEnvironment): GuardResult {
+function requestMatchesLoopbackHost(request: Request, host: string): boolean {
+  try {
+    const requestUrl = new URL(request.url);
+    const hostUrl = parseHost(host);
+    return (
+      hostUrl !== undefined &&
+      isExactLoopback(requestUrl.host) &&
+      requestUrl.hostname.toLowerCase() === hostUrl.hostname.toLowerCase() &&
+      requestUrl.port === hostUrl.port
+    );
+  } catch (error) {
+    if (error instanceof TypeError) return false;
+    throw error;
+  }
+}
+
+export function guardRead(request: Request, environment: LocalControlEnvironment): GuardResult {
   const host = request.headers.get("host");
   const capability = checkLocalCapability(host, environment);
+  if (!capability.ok) return capability;
+  return host !== null && requestMatchesLoopbackHost(request, host) ? { ok: true } : { ok: false, error: "local_control_unavailable" };
+}
+
+export function guardMutation(request: Request, environment: LocalControlEnvironment): GuardResult {
+  const host = request.headers.get("host");
+  const capability = guardRead(request, environment);
   if (!capability.ok) return capability;
   const origin = request.headers.get("origin");
   if (origin === null || host === null) return { ok: false, error: "origin_forbidden" };

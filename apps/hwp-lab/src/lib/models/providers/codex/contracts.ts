@@ -1,6 +1,6 @@
 import type { Intent } from "@auto-hwp/ai-protocol";
 import { z } from "zod";
-import { parseExactIntents } from "../../../../app/api/hwp-edit/exact-intent";
+import { parseExactIntents } from "../../runtime/exactIntent";
 import { ModelRuntimeError } from "../../runtime/errors";
 import type { PublicModel } from "../../runtime/schemas";
 

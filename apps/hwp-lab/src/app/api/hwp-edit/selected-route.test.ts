@@ -20,13 +20,20 @@ vi.mock("./mock-provider", async (importOriginal) => {
 import { getGlobalSessionStore } from "../../../lib/models/runtime/session";
 import { ModelRuntimeError } from "../../../lib/models/runtime/errors";
 import type { ProviderRegistry } from "./provider-registry";
+import { createProviderRegistry } from "./provider-registry";
 import { POST } from "./route";
 
-function request(cookie: string, stream: boolean, history: readonly unknown[] = []): Request {
+type UnsupportedCopilotInput =
+  | { readonly webSearch: true }
+  | {
+      readonly attachments: readonly [{ readonly id: "image"; readonly kind: "image"; readonly name: "image.png"; readonly mime: "image/png"; readonly dataUrl: "data:image/png;base64,AA==" }];
+    };
+
+function request(cookie: string, stream: boolean, history: readonly unknown[] = [], options: UnsupportedCopilotInput | undefined = undefined): Request {
   return new Request(`http://localhost/api/hwp-edit${stream ? "?stream=1" : ""}`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
-    body: JSON.stringify({ instruction: "edit", anchors: [], docContext: "", history }),
+    body: JSON.stringify({ instruction: "edit", anchors: [], docContext: "", history, ...options }),
   });
 }
 
@@ -90,6 +97,41 @@ describe("hwp-edit explicit session selection", () => {
 
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: "provider_disconnected" });
+    expect(legacySeams.openRouter).not.toHaveBeenCalled();
+    expect(legacySeams.anthropic).not.toHaveBeenCalled();
+    expect(legacySeams.mock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["web search", { webSearch: true }],
+    ["image attachment", { attachments: [{ id: "image", kind: "image", name: "image.png", mime: "image/png", dataUrl: "data:image/png;base64,AA==" }] }],
+  ] as const)("rejects selected Copilot %s input before provider inference", async (_name, options) => {
+    const session = getGlobalSessionStore().create(false);
+    getGlobalSessionStore().setSelection(session.id, { version: 1, provider: "copilot", modelId: "copilot-model" });
+    const infer = vi.fn(async () => []);
+    globalThis.autoHwpProviderRegistry = createProviderRegistry({
+      openRouter: {
+        keyFor: () => "unused",
+        requireModel: async (_sessionId, _key, modelId) => ({ id: modelId, inputModalities: ["text"] }),
+        complete: async () => ({ content: "[]", citations: [] }),
+      },
+      copilot: {
+        connected: () => true,
+        catalog: async () => [{ id: "copilot-model", capabilities: { vision: false, webSearch: false } }],
+        infer,
+      },
+      codex: {
+        connected: async () => true,
+        catalog: async () => [],
+        execute: async () => [],
+      },
+    });
+
+    const response = await POST(request(session.cookie, false, [], options));
+
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toEqual({ error: "unsupported_capability" });
+    expect(infer).not.toHaveBeenCalled();
     expect(legacySeams.openRouter).not.toHaveBeenCalled();
     expect(legacySeams.anthropic).not.toHaveBeenCalled();
     expect(legacySeams.mock).not.toHaveBeenCalled();

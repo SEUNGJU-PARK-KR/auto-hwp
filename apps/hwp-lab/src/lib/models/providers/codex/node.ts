@@ -19,7 +19,7 @@ function appDataHome(): string {
 }
 
 const nodeLoader: CodexLoaderDependencies = {
-  resolvePackage: createRequire(import.meta.url).resolve,
+  resolvePackage: () => createRequire(__filename).resolve("@openai/codex/package.json"),
   read: (path) => readFile(path, "utf8"),
   realpath,
   dirname,

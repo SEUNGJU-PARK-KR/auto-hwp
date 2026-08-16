@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLocalCapability, guardMutation, noStoreHeaders } from "./guards";
+import { checkLocalCapability, guardRead, guardMutation, noStoreHeaders } from "./guards";
 
 const development = { nodeEnv: "development", localControl: undefined } as const;
 
@@ -11,6 +11,11 @@ describe("loopback runtime guards", () => {
   it("requires the production opt-in in addition to loopback", () => {
     expect(checkLocalCapability("localhost:3000", { nodeEnv: "production", localControl: undefined }).ok).toBe(false);
     expect(checkLocalCapability("127.0.0.1:3000", { nodeEnv: "production", localControl: "1" }).ok).toBe(true);
+  });
+
+  it("rejects a public request URL even when its Host header is forged as loopback", () => {
+    const request = new Request("https://public.example/api/models/codex/status", { headers: { host: "localhost:3000" } });
+    expect(guardRead(request, development)).toEqual({ ok: false, error: "local_control_unavailable" });
   });
 
   it.each([undefined, "https://evil.test", "null", "http://localhost:4000"])("rejects a missing or forged Origin: %s", (origin) => {

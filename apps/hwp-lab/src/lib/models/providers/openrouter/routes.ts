@@ -1,4 +1,4 @@
-import { checkLocalCapability, guardMutation, noStoreHeaders, type LocalControlEnvironment } from "../../runtime/guards";
+import { guardRead, guardMutation, noStoreHeaders, type LocalControlEnvironment } from "../../runtime/guards";
 import { ModelRuntimeError, toPublicError } from "../../runtime/errors";
 import { readSessionCookie, type CreatedSession, type SessionStore } from "../../runtime/session";
 import { createOpenRouterAuth, type OpenRouterAuth } from "./auth";
@@ -117,7 +117,7 @@ export function createOpenRouterHandlers(dependencies: HandlerDependencies): Ope
       }
     },
     async callback(request, nonce) {
-      const local = checkLocalCapability(request.headers.get("host"), dependencies.environment);
+      const local = guardRead(request, dependencies.environment);
       if (!local.ok) return redirect(request, local.error);
       const sessionId = existingSession(request, dependencies.sessionStore);
       if (sessionId === undefined) return redirect(request, "session_missing");
@@ -139,7 +139,7 @@ export function createOpenRouterHandlers(dependencies: HandlerDependencies): Ope
       }
     },
     async catalog(request) {
-      const local = checkLocalCapability(request.headers.get("host"), dependencies.environment);
+      const local = guardRead(request, dependencies.environment);
       if (!local.ok) return jsonError(new ModelRuntimeError(local.error), 404);
       const sessionId = existingSession(request, dependencies.sessionStore);
       if (sessionId === undefined) return jsonError(new ModelRuntimeError("session_missing"), 401);

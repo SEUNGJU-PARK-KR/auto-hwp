@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseExactIntents } from "../../../../app/api/hwp-edit/exact-intent";
+import { parseExactIntents } from "../../runtime/exactIntent";
 import type { Intent } from "@auto-hwp/ai-protocol";
 import { z } from "zod";
 import { ModelRuntimeError } from "../../runtime/errors";

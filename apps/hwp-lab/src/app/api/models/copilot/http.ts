@@ -1,5 +1,5 @@
 import { getGlobalSessionStore, readSessionCookie } from "@/lib/models/runtime/session";
-import { checkLocalCapability, guardMutation, noStoreHeaders } from "@/lib/models/runtime/guards";
+import { guardRead, guardMutation, noStoreHeaders } from "@/lib/models/runtime/guards";
 import { toPublicError } from "@/lib/models/runtime/errors";
 import type { PublicErrorCode } from "@/lib/models/runtime/schemas";
 
@@ -22,7 +22,7 @@ export function sessionFor(request: Request, create: boolean): { readonly id: st
 }
 
 export function readAllowed(request: Request): Response | undefined {
-  const result = checkLocalCapability(request.headers.get("host"), environment());
+  const result = guardRead(request, environment());
   return result.ok ? undefined : apiError(result.error, 403);
 }
 

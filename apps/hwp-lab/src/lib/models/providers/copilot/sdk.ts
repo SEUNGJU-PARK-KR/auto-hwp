@@ -1,3 +1,5 @@
+import "server-only";
+
 import { CopilotClient, RuntimeConnection } from "@github/copilot-sdk";
 import type { CopilotClientFactory, CopilotClientOptions, CopilotSessionOptions } from "./copilot";
 

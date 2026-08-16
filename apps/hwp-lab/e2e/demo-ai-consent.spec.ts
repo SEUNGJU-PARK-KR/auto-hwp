@@ -15,6 +15,7 @@ import { showVibePanel } from "./cell-gesture";
 // 스펙이 전부 이 모달에 걸린다. 서버(route.ts)는 키가 없어 mock 으로 답하므로 제안 카드까지 결정적이다.
 const SAMPLE = "sample-8p.hwp";
 const CONSENT_KEY = "auto-hwp:demo-ai-consent";
+const PROVIDER_CONSENT_KEY = "auto-hwp:provider-transmission-consent:copilot";
 const PROMPT = "3x3 표를 삽입해줘";
 
 const consentValue = (page: Page) => page.evaluate((k) => localStorage.getItem(k), CONSENT_KEY);
@@ -32,7 +33,9 @@ async function send(page: Page) {
   const button = page.locator(".hw-btn-send");
   await page.locator(".hw-textarea").fill(PROMPT);
   await expect(button).toBeEnabled({ timeout: 30_000 });
-  await button.click({ force: true });
+  await button.focus();
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
 }
 
 test("데모 AI 동의: 첫 요청에만 모달 · 거부하면 다시 묻고 · 동의는 새로고침 뒤에도 기억된다", async ({ page }) => {
@@ -84,4 +87,38 @@ test("데모 AI 동의: 첫 요청에만 모달 · 거부하면 다시 묻고 ·
   await send(page);
   await expect(page.locator(".hw-card").first()).toBeVisible({ timeout: 30_000 });
   await expect(dialog).toHaveCount(0);
+});
+
+test("선택한 공급자 전송 동의: 거부는 편집 요청을 보내지 않고 수락만 최소 버전을 기록한다", async ({ page }) => {
+  let editRequests = 0;
+  await page.addInitScript(([demoKey, selectionKey]) => {
+    localStorage.setItem(demoKey, "1");
+    localStorage.setItem(selectionKey, JSON.stringify({ version: 1, provider: "copilot", modelId: "copilot-chat" }));
+  }, [CONSENT_KEY, "auto-hwp:model-selection:v1"]);
+  await page.route("**/api/models/selection", async (route) => {
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ selection: { version: 1, provider: "copilot", modelId: "copilot-chat" } }) });
+  });
+  page.on("request", (request) => {
+    if (request.url().includes("/api/hwp-edit") && request.method() === "POST") editRequests += 1;
+  });
+
+  await openSample(page);
+  await showVibePanel(page);
+  const dialog = page.locator('[data-testid="provider-transmission-consent"]');
+
+  await send(page);
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await expect(dialog).toContainText("GitHub Copilot");
+  await page.locator('[data-testid="provider-transmission-consent-decline"]').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".hw-msg-error").last()).toContainText("동의하지 않아");
+  expect(editRequests, "거부 전에는 hwp-edit 요청이 없어야 한다").toBe(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), PROVIDER_CONSENT_KEY)).toBeNull();
+
+  await send(page);
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-testid="provider-transmission-consent-accept"]').click();
+  await expect(page.locator(".hw-card").first()).toBeVisible({ timeout: 30_000 });
+  expect(editRequests).toBe(1);
+  expect(await page.evaluate((key) => localStorage.getItem(key), PROVIDER_CONSENT_KEY)).toBe('{"provider":"copilot","version":1}');
 });

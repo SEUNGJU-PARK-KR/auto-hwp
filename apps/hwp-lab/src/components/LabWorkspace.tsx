@@ -28,9 +28,11 @@ import {
   type DemoAiTransport,
 } from "@/lib/demoAiConsent";
 import { demoAiHttpError, readDemoAiResponse } from "@/lib/demoAiResponse";
-import { syncBrowserSelection } from "@/lib/models/browserSelection";
+import { readBrowserSelection, syncBrowserSelection } from "@/lib/models/browserSelection";
+import { ensureProviderTransmissionConsent, type ProviderDisclosure } from "@/lib/models/providerConsent";
 import { requestLabWorkspaceEdit } from "@/lib/workspace/aiRequest";
 import DemoAiConsentDialog from "./DemoAiConsentDialog";
+import { ProviderTransmissionConsentDialog } from "./ProviderTransmissionConsentDialog";
 import { ThemeToggle, useTheme } from "./ThemeToggle";
 // 사이트 크롬([site] 스트림). 랜딩(=문서 열기 전)에만 붙는다 — 문서를 열면 기존 앱 헤더가 돌아온다.
 import { SiteHeader } from "./site/SiteHeader";
@@ -169,6 +171,8 @@ export default function LabWorkspace() {
   // 인앱 동의 모달(네이티브 confirm 대체): 열려 있는 동안 요청은 이 promise 에 매달려 대기한다.
   const [consentParagraphs, setConsentParagraphs] = useState<readonly string[] | null>(null);
   const consentResolveRef = useRef<((granted: boolean) => void) | null>(null);
+  const [providerDisclosure, setProviderDisclosure] = useState<ProviderDisclosure | null>(null);
+  const providerConsentResolveRef = useRef<((granted: boolean) => void) | null>(null);
   // 대기 중인 동의를 한 방향으로만 끝낸다(중복 resolve·유실 방지). 새 요청이 겹치면 앞의 것은 거부로
   // 마감한다 — 모달이 하나이므로 "누가 이 대답의 주인인가"가 모호해선 안 된다.
   const settleConsent = useCallback((granted: boolean) => {
@@ -187,8 +191,26 @@ export default function LabWorkspace() {
       }),
     [],
   );
+  const settleProviderConsent = useCallback((granted: boolean) => {
+    const resolve = providerConsentResolveRef.current;
+    providerConsentResolveRef.current = null;
+    setProviderDisclosure(null);
+    resolve?.(granted);
+  }, []);
+  const askProviderTransmissionConsent = useCallback(
+    (disclosure: ProviderDisclosure) =>
+      new Promise<boolean>((resolve) => {
+        providerConsentResolveRef.current?.(false);
+        providerConsentResolveRef.current = resolve;
+        setProviderDisclosure(disclosure);
+      }),
+    [],
+  );
   // 언마운트(라우팅/닫기)로 모달이 사라지면 대기 중인 요청이 영원히 매달린다 — 거부로 끝낸다.
-  useEffect(() => () => consentResolveRef.current?.(false), []);
+  useEffect(() => () => {
+    consentResolveRef.current?.(false);
+    providerConsentResolveRef.current?.(false);
+  }, []);
 
   // ssr:false 로 로드되므로 window 존재. wasm은 public 정적 에셋을 명시적 URL로 fetch(번들러 마법 X).
   const wasmUrl = useMemo(() => new URL(`${BASE}/hwp/hwp_wasm_bg.wasm`, window.location.origin), []);
@@ -776,6 +798,11 @@ export default function LabWorkspace() {
   // messages 에 접는다. 키/검색은 전부 서버사이드(R6).
   const onAiRequest = useCallback(async (instruction: string, anchors: Anchor[], ctx: DocContext, opts?: AiRequestOptions): Promise<Intent[]> => {
     await selectionSyncRef.current;
+    const selectedProvider = IS_DEMO ? undefined : readBrowserSelection(window.localStorage);
+    if (selectedProvider !== undefined) {
+      const consented = await ensureProviderTransmissionConsent(selectedProvider, askProviderTransmissionConsent);
+      if (!consented) throw new Error("선택한 공급자로 문서 문맥을 전송하는 데 동의하지 않아 요청을 보내지 않았습니다.");
+    }
     // 정적 데모: 프록시 URL이 설정돼 있으면 그리로 위임(아래 별도 블록), 없으면 정직하게 안내하고 끝낸다.
     if (IS_DEMO && !demoAiOn) {
       throw new Error("정적 데모에서는 AI 편집을 지원하지 않습니다 — 레포를 클론해 로컬 실행(.env.local에 OPENROUTER_API_KEY) 시 사용할 수 있습니다.");
@@ -875,7 +902,7 @@ export default function LabWorkspace() {
       requestBody,
       options: opts,
     });
-  }, [adapter, askDemoAiConsent, demoAiOn, demoAiTransport]);
+  }, [adapter, askDemoAiConsent, askProviderTransmissionConsent, demoAiOn, demoAiTransport]);
 
   // R8: 폰트는 번들하지 않는다. 기본 NanumGothic 이 자동 등록되므로 PDF 는 곧바로 활성화되지만,
   // (기본 폰트 fetch 실패 등으로) 미주입 상태에서 PDF 를 누르면 이 폴백이 호출된다: 기본 폰트를 다시
@@ -1377,6 +1404,11 @@ export default function LabWorkspace() {
         paragraphs={consentParagraphs ?? []}
         onAccept={() => settleConsent(true)}
         onDecline={() => settleConsent(false)}
+      />
+      <ProviderTransmissionConsentDialog
+        disclosure={providerDisclosure}
+        onAccept={() => settleProviderConsent(true)}
+        onDecline={() => settleProviderConsent(false)}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import { toPublicError } from "../../../../lib/models/runtime/errors";
-import { checkLocalCapability, guardMutation, noStoreHeaders } from "../../../../lib/models/runtime/guards";
+import { guardRead, guardMutation, noStoreHeaders } from "../../../../lib/models/runtime/guards";
 import { getGlobalSessionStore, readSessionCookie } from "../../../../lib/models/runtime/session";
 import { SelectionSchema } from "../../../../lib/models/runtime/schemas";
 import { createSelectionHandlers } from "./handlers";
@@ -39,7 +39,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request): Promise<Response> {
-  const capability = checkLocalCapability(request.headers.get("host"), environment());
+  const capability = guardRead(request, environment());
   if (!capability.ok) return errorResponse({ code: capability.error }, 403);
   const id = sessionId(request);
   if (id === undefined) return errorResponse({ code: "session_missing" }, 401);

@@ -110,6 +110,23 @@ const nextConfig = {
   // file: 의존은 모노레포 루트(../../) 밖이 아니라 그 안에 산다. 파일 트레이싱 루트를 레포
   // 루트로 고정해 심링크 추적/멀티 lockfile 경고를 정리한다.
   outputFileTracingRoot: path.join(__dirname, "..", ".."),
+  serverExternalPackages: [
+    "@github/copilot-sdk",
+    "@github/copilot",
+    "@github/copilot-win32-x64",
+    "@github/copilot-win32-arm64",
+    "@github/copilot-darwin-x64",
+    "@github/copilot-darwin-arm64",
+    "@github/copilot-linux-x64",
+    "@github/copilot-linux-arm64",
+    "@github/copilot-linuxmusl-x64",
+    "@github/copilot-linuxmusl-arm64",
+    "@openai/codex",
+  ],
+  outputFileTracingIncludes: {
+    "/app/api/models/copilot/**": ["./node_modules/@github/copilot-sdk/**", "./node_modules/@github/copilot/**", "./node_modules/@github/copilot-*/**"],
+    "/app/api/models/codex/**": ["./node_modules/@openai/codex/**"],
+  },
   webpack: (config) => {
     // 심링크를 따라가지 말고 node_modules/@auto-hwp/* 경로 그대로 해석 → transpilePackages 스코프
     // 와 모듈 해석을 안정화한다(이슈 §함정).
