@@ -3,9 +3,15 @@ import { demoProbe, handleDemoEdit, isDemoAiMode } from "./demo";
 import { anthropicIntents, openRouterIntents } from "./legacy-providers";
 import { mockIntents } from "./mock-provider";
 import { publicProviderError } from "./provider-errors";
-import { selectProvider } from "./provider-selection";
+import { selectProvider, sessionSelection } from "./provider-selection";
 import { parseEditRequest } from "./request-validation";
-import { encodeAgentStream } from "./stream-encoding";
+import { encodeAgentStream, encodeSelectedAgentStream } from "./stream-encoding";
+import type { ProviderRegistry } from "./provider-registry";
+
+async function registry(): Promise<ProviderRegistry> {
+  if (globalThis.autoHwpProviderRegistry !== undefined) return globalThis.autoHwpProviderRegistry;
+  return (await import("./provider-registry.server")).getGlobalProviderRegistry();
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,9 +43,19 @@ export async function POST(request: Request): Promise<Response> {
   }
   const parsed = parseEditRequest(body);
   if (!parsed.ok) return badRequest(parsed.error);
+  const explicit = sessionSelection(request);
   const provider = selectProvider();
 
   if (new URL(request.url).searchParams.get("stream") === "1") {
+    if (explicit !== undefined) {
+      return new Response(encodeSelectedAgentStream(await registry(), explicit.sessionId, explicit.selection, parsed.value, request.signal), {
+        headers: {
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "X-Accel-Buffering": "no",
+        },
+      });
+    }
     return new Response(encodeAgentStream(provider, parsed.value, request.signal), {
       headers: {
         "Content-Type": "application/x-ndjson; charset=utf-8",
@@ -50,6 +66,10 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
+    if (explicit !== undefined) {
+      const result = await (await registry()).complete(explicit.sessionId, explicit.selection, parsed.value, request.signal);
+      return NextResponse.json({ intents: result.intents, citations: result.citations, mode: "live", provider: result.provider });
+    }
     switch (provider.id) {
       case "mock":
         return NextResponse.json({

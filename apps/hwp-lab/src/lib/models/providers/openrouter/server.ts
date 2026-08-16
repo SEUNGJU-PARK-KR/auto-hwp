@@ -9,6 +9,7 @@ import { createOpenRouterHandlers, type OpenRouterHandlers } from "./routes";
 
 export type OpenRouterServer = {
   readonly handlers: OpenRouterHandlers;
+  readonly catalog: ReturnType<typeof createOpenRouterCatalog>;
   readonly direct: ReturnType<typeof createOpenRouterDirectAdapter>;
 };
 
@@ -22,6 +23,7 @@ export function getGlobalOpenRouterServer(): OpenRouterServer {
     const catalog = createOpenRouterCatalog({ http, now: Date.now });
     const sessionStore = getGlobalSessionStore();
     return {
+      catalog,
       direct: createOpenRouterDirectAdapter(http),
       handlers: createOpenRouterHandlers({
         sessionStore,

@@ -80,4 +80,23 @@ describe("OpenRouter direct adapter", () => {
       },
     ]);
   });
+
+  it("passes selected-agent stream bodies and route cancellation to the ky transport", async () => {
+    const requests: Array<{ readonly body: unknown; readonly signal: AbortSignal | undefined }> = [];
+    const http = {
+      request: async (request) => {
+        requests.push({ body: request.body, signal: request.signal });
+        return new Response(new ReadableStream<Uint8Array>({ start(controller) { controller.close(); } }));
+      },
+    } satisfies OpenRouterHttp;
+    const controller = new AbortController();
+
+    await createOpenRouterDirectAdapter(http).agentStream({
+      key: "credential-never-recorded",
+      body: { model: "chosen/model", tools: [{ type: "function" }] },
+      signal: controller.signal,
+    });
+
+    expect(requests).toEqual([{ body: { model: "chosen/model", tools: [{ type: "function" }], stream: true }, signal: controller.signal }]);
+  });
 });

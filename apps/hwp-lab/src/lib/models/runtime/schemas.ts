@@ -39,7 +39,7 @@ export const PublicModelSchema = z
   .strict();
 
 export const SelectionSchema = z
-  .object({ provider: ProviderIdSchema, modelId: z.string().trim().min(1).max(256) })
+  .object({ version: z.literal(1), provider: ProviderIdSchema, modelId: z.string().trim().min(1).max(256) })
   .strict();
 
 const JobBaseSchema = z.object({

@@ -32,9 +32,11 @@ export function buildCompletionMessages(
   anchors: readonly Anchor[],
   docContext: string,
   attachments: readonly Attachment[],
+  history: readonly ChatTurn[] = [],
 ): readonly ProviderMessage[] {
   return [
     { role: "system", content: buildSystemPrompt() },
+    ...history.map((turn) => ({ role: turn.role, content: turn.text })),
     { role: "user", content: userContent(instruction, anchors, docContext, attachments) },
   ];
 }

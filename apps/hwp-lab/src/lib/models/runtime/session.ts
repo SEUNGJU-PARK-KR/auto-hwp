@@ -1,5 +1,5 @@
 import { randomBytes as nodeRandomBytes } from "node:crypto";
-import type { ProviderId } from "./schemas";
+import type { ProviderId, Selection } from "./schemas";
 
 const COOKIE_NAME = "auto_hwp_model_session";
 const IDLE_TTL_MS = 60 * 60 * 1_000;
@@ -12,6 +12,7 @@ type StoreOptions = {
 
 type SessionSecrets = {
   openRouterKey: string | undefined;
+  selection: Selection | undefined;
   readonly jobs: Map<string, string>;
 };
 
@@ -35,6 +36,10 @@ export interface SessionStore {
   setOpenRouterKey(id: string, key: string): boolean;
   getOpenRouterKey(id: string): string | undefined;
   clearOpenRouterKey(id: string): boolean;
+  getSelection(id: string): Selection | undefined;
+  setSelection(id: string, selection: Selection): boolean;
+  clearSelection(id: string): boolean;
+  clearSelectionIfMatching(id: string, selection: Selection): boolean;
   setJobSecret(id: string, name: string, secret: string): boolean;
   takeJobSecret(id: string, name: string): string | undefined;
   publicStatus(id: string): PublicSessionStatus | undefined;
@@ -91,7 +96,7 @@ export function createSessionStore(options: StoreOptions): SessionStore {
     sessions.set(id, {
       id,
       lastSeenAt: options.now(),
-      secrets: { openRouterKey: undefined, jobs: new Map() },
+      secrets: { openRouterKey: undefined, selection: undefined, jobs: new Map() },
       activeLanes: new Set(),
     });
     return { id, cookie: cookie(id, secure) };
@@ -107,6 +112,7 @@ export function createSessionStore(options: StoreOptions): SessionStore {
       const replacement = sessions.get(created.id);
       if (replacement !== undefined) {
         replacement.secrets.openRouterKey = previous.secrets.openRouterKey;
+        replacement.secrets.selection = previous.secrets.selection;
         for (const [name, secret] of previous.secrets.jobs) replacement.secrets.jobs.set(name, secret);
       }
       return created;
@@ -127,6 +133,34 @@ export function createSessionStore(options: StoreOptions): SessionStore {
       const record = lookup(id);
       if (record === undefined) return false;
       record.secrets.openRouterKey = undefined;
+      return true;
+    },
+    getSelection(id) {
+      return lookup(id)?.secrets.selection;
+    },
+    setSelection(id, selection) {
+      const record = lookup(id);
+      if (record === undefined) return false;
+      record.secrets.selection = selection;
+      return true;
+    },
+    clearSelection(id) {
+      const record = lookup(id);
+      if (record === undefined) return false;
+      record.secrets.selection = undefined;
+      return true;
+    },
+    clearSelectionIfMatching(id, selection) {
+      const record = lookup(id);
+      const current = record?.secrets.selection;
+      if (
+        record === undefined ||
+        current === undefined ||
+        current.version !== selection.version ||
+        current.provider !== selection.provider ||
+        current.modelId !== selection.modelId
+      ) return false;
+      record.secrets.selection = undefined;
       return true;
     },
     setJobSecret(id, name, secret) {

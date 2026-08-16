@@ -42,6 +42,8 @@ type StreamTurn = {
   readonly toolCalls: readonly AccumulatedToolCall[];
   readonly rawToolCalls: readonly unknown[];
 };
+type AgentStreamRequest = (request: { readonly key: string; readonly body: Readonly<Record<string, unknown>>; readonly signal: AbortSignal }) => Promise<ReadableStream<Uint8Array>>;
+type CompletionRequest = (request: { readonly key: string; readonly model: string; readonly messages: readonly unknown[]; readonly webSearch: boolean; readonly signal: AbortSignal }) => Promise<{ readonly content: string; readonly citations: readonly Citation[] }>;
 
 const headers = (apiKey: string): Record<string, string> => ({
   Authorization: `Bearer ${apiKey}`,
@@ -55,17 +57,16 @@ async function streamOpenRouterTurn(
   body: Readonly<Record<string, unknown>>,
   onDelta: (text: string) => void,
   signal: AbortSignal,
+  agentStream?: AgentStreamRequest,
 ): Promise<StreamTurn> {
-  const response = await fetch(OPENROUTER_URL, {
-    method: "POST",
-    headers: headers(apiKey),
-    body: JSON.stringify({ ...body, stream: true }),
-    signal,
-  });
-  if (!response.ok) throw providerErrorForStatus(response.status);
-  if (!response.body) throw new ProviderError("provider_unavailable");
-
-  const reader = response.body.getReader();
+  const stream = agentStream === undefined
+    ? await fetch(OPENROUTER_URL, { method: "POST", headers: headers(apiKey), body: JSON.stringify({ ...body, stream: true }), signal }).then(async (response) => {
+        if (!response.ok) throw providerErrorForStatus(response.status);
+        if (response.body === null) throw new ProviderError("provider_unavailable");
+        return response.body;
+      })
+    : await agentStream({ key: apiKey, body, signal });
+  const reader = stream.getReader();
   const cancelReader = (): void => {
     void reader.cancel();
   };
@@ -134,13 +135,25 @@ async function streamOpenRouterTurn(
   };
 }
 
-async function executeWebSearch(apiKey: string, query: string, signal: AbortSignal): Promise<{ readonly content: string; readonly citations: Citation[] }> {
+async function executeWebSearch(apiKey: string, model: string, query: string, signal: AbortSignal, complete?: CompletionRequest): Promise<{ readonly content: string; readonly citations: readonly Citation[] }> {
+  if (complete !== undefined) {
+    return complete({
+      key: apiKey,
+      model,
+      webSearch: true,
+      signal,
+      messages: [
+        { role: "system", content: "You are a web-search assistant. Search the web and answer the query with a concise, factual plain-text summary. Cite sources." },
+        { role: "user", content: query },
+      ],
+    });
+  }
   const response = await fetch(OPENROUTER_URL, {
     method: "POST",
     headers: headers(apiKey),
     signal,
     body: JSON.stringify({
-      model: OPENROUTER_MODEL,
+      model,
       max_tokens: 1024,
       plugins: [{ id: "web" }],
       messages: [
@@ -169,6 +182,9 @@ export async function runOpenRouterAgent(
   messages: ProviderMessage[],
   emit: (event: AgentEvent) => void,
   signal: AbortSignal,
+  model = OPENROUTER_MODEL,
+  agentStream?: AgentStreamRequest,
+  complete?: CompletionRequest,
 ): Promise<void> {
   const tools = agentToolSchemas();
   let searchCount = 0;
@@ -177,9 +193,10 @@ export async function runOpenRouterAgent(
     const forceFinal = iteration === MAX_ITERATIONS - 1 || searchCount >= MAX_SEARCHES;
     const turn = await streamOpenRouterTurn(
       apiKey,
-      { model: OPENROUTER_MODEL, max_tokens: 4096, messages, tools, tool_choice: forceFinal ? "none" : "auto" },
+      { model, max_tokens: 4096, messages, tools, tool_choice: forceFinal ? "none" : "auto" },
       (delta) => emit({ type: "thinking_delta", text: delta }),
       signal,
+      agentStream,
     );
     if (turn.toolCalls.length === 0) {
       const intents = parseExactIntents(turn.content, (reason) => console.warn(`[hwp-edit] ${reason}`));
@@ -200,8 +217,8 @@ export async function runOpenRouterAgent(
         const query = typeof args.query === "string" ? args.query : "";
         emit({ type: "status", phase: "searching" });
         emit({ type: "tool_call", tool: "web_search", args: { query } });
-        const result = await executeWebSearch(apiKey, query, signal);
-        emit({ type: "tool_result", tool: "web_search", citations: result.citations });
+        const result = await executeWebSearch(apiKey, model, query, signal, complete);
+        emit({ type: "tool_result", tool: "web_search", citations: [...result.citations] });
         messages.push({ role: "tool", tool_call_id: toolCall.id, name: "web_search", content: result.content });
       } else {
         messages.push({ role: "tool", tool_call_id: toolCall.id, name: toolCall.name, content: "" });

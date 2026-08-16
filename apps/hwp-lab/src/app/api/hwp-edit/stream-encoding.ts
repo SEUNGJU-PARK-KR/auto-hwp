@@ -5,6 +5,8 @@ import { mockIntents } from "./mock-provider";
 import { buildAgentMessages } from "./prompt-construction";
 import { publicProviderError } from "./provider-errors";
 import type { SelectedProvider } from "./provider-selection";
+import type { ProviderRegistry } from "./provider-registry";
+import type { Selection } from "../../../lib/models/runtime/schemas";
 import type { ParsedEditRequest } from "./request-validation";
 
 async function runProvider(
@@ -54,6 +56,36 @@ export function encodeAgentStream(
         const code = publicProviderError(error);
         console.error("[hwp-edit] agent stream failed:", code);
         emit({ type: "error", message: code });
+      } finally {
+        requestSignal.removeEventListener("abort", abortFromRequest);
+        if (!cancellation.signal.aborted) controller.close();
+      }
+    },
+    cancel() {
+      cancellation.abort();
+    },
+  });
+}
+
+export function encodeSelectedAgentStream(
+  registry: ProviderRegistry,
+  sessionId: string,
+  selection: Selection,
+  input: ParsedEditRequest,
+  requestSignal: AbortSignal,
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  const cancellation = new AbortController();
+  const abortFromRequest = (): void => cancellation.abort();
+  if (requestSignal.aborted) abortFromRequest();
+  else requestSignal.addEventListener("abort", abortFromRequest, { once: true });
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const emit = (event: AgentEvent): void => controller.enqueue(encoder.encode(serializeAgentEvent(event)));
+      try {
+        await registry.stream(sessionId, selection, input, emit, cancellation.signal);
+      } catch (error) {
+        if (!cancellation.signal.aborted) emit({ type: "error", message: publicProviderError(error) });
       } finally {
         requestSignal.removeEventListener("abort", abortFromRequest);
         if (!cancellation.signal.aborted) controller.close();

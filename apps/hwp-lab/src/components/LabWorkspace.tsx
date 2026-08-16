@@ -2,8 +2,8 @@
 
 import { Check, Crosshair, ExternalLink, FolderOpen, MessageSquareWarning, RotateCcw, Sparkles, X as XIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { HwpWorkspace, WasmAdapter, FONT_CATALOG, chatSidePanel, type AiRequestOptions, type Anchor, type Citation, type DocContext, type Intent, type WasmAdapterOptions, type WorkspaceToolbarItem } from "@auto-hwp/react";
-import { buildDocContext, createAgentEventParser, type AgentEvent } from "@auto-hwp/ai-protocol";
+import { HwpWorkspace, WasmAdapter, FONT_CATALOG, chatSidePanel, type AiRequestOptions, type Anchor, type DocContext, type Intent, type WasmAdapterOptions, type WorkspaceToolbarItem } from "@auto-hwp/react";
+import { buildDocContext } from "@auto-hwp/ai-protocol";
 import { isTrapError, resetEngine, type EngineLoadProgress } from "@auto-hwp/engine";
 import { AutosaveController, IdbSnapshotStore, findRecoverable, formatAge, recoveredName, type SnapshotRecord } from "@/lib/autosave";
 import { clearLiveDoc, decideResume, readLiveDoc, resumeToastMessage, writeLiveDoc } from "@/lib/resumeSession";
@@ -28,6 +28,8 @@ import {
   type DemoAiTransport,
 } from "@/lib/demoAiConsent";
 import { demoAiHttpError, readDemoAiResponse } from "@/lib/demoAiResponse";
+import { syncBrowserSelection } from "@/lib/models/browserSelection";
+import { requestLabWorkspaceEdit } from "@/lib/workspace/aiRequest";
 import DemoAiConsentDialog from "./DemoAiConsentDialog";
 import { ThemeToggle, useTheme } from "./ThemeToggle";
 // 사이트 크롬([site] 스트림). 랜딩(=문서 열기 전)에만 붙는다 — 문서를 열면 기존 앱 헤더가 돌아온다.
@@ -107,6 +109,7 @@ export default function LabWorkspace() {
   // 아니면 빌드타임 env 폴백, 그것도 없으면 null(모델명 없이 성격만 설명한다). 하드코딩 금지.
   const [aiModel, setAiModel] = useState<string | null>(AI_MODEL_FALLBACK);
   const [aiProvider, setAiProvider] = useState<string | null>(null);
+  const selectionSyncRef = useRef<Promise<unknown>>(Promise.resolve());
   const [badgeTip, setBadgeTip] = useState(false);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [labError, setLabError] = useState<string | null>(null);
@@ -285,6 +288,11 @@ export default function LabWorkspace() {
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", up, true);
     };
+  }, []);
+
+  useEffect(() => {
+    if (IS_DEMO) return;
+    selectionSyncRef.current = syncBrowserSelection(window.localStorage, fetch, `${BASE}/api/models/selection`);
   }, []);
 
   // 문서 수명 → 자동저장 세션: 열기 성공 시 세션 시작(+복구본이면 재귀속), 닫힘/언마운트 시 정리.
@@ -767,6 +775,7 @@ export default function LabWorkspace() {
   // 기존 단발 res.json() 경로 그대로(back-compat). 대화 메모리(opts.history)는 본문에 실어 서버가 모델
   // messages 에 접는다. 키/검색은 전부 서버사이드(R6).
   const onAiRequest = useCallback(async (instruction: string, anchors: Anchor[], ctx: DocContext, opts?: AiRequestOptions): Promise<Intent[]> => {
+    await selectionSyncRef.current;
     // 정적 데모: 프록시 URL이 설정돼 있으면 그리로 위임(아래 별도 블록), 없으면 정직하게 안내하고 끝낸다.
     if (IS_DEMO && !demoAiOn) {
       throw new Error("정적 데모에서는 AI 편집을 지원하지 않습니다 — 레포를 클론해 로컬 실행(.env.local에 OPENROUTER_API_KEY) 시 사용할 수 있습니다.");
@@ -859,66 +868,13 @@ export default function LabWorkspace() {
       return outcome.intents;
     }
 
-    // ── 스트리밍 경로(채팅 타임라인) ──────────────────────────────────────────────────────────────
-    if (opts?.onEvent) {
-      const res = await fetch(`${BASE}/api/hwp-edit?stream=1`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(requestBody),
-      });
-      if (!res.ok || !res.body) {
-        let detail = `${res.status}`;
-        try {
-          const j = (await res.json()) as { error?: string };
-          if (j?.error) detail = j.error;
-        } catch {
-          /* 비-JSON 오류 본문 */
-        }
-        throw new Error(`AI 서버 오류: ${detail}`);
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      const parser = createAgentEventParser();
-      let finalIntents: Intent[] = [];
-      const citations: Citation[] = [];
-      let streamError: string | null = null;
-      const handle = (ev: AgentEvent) => {
-        opts.onEvent!(ev); // 각 이벤트를 채팅 타임라인으로 흘린다(THINKING TRANSPARENCY)
-        if (ev.type === "tool_result" && ev.citations?.length) citations.push(...ev.citations);
-        else if (ev.type === "intents") finalIntents = ev.intents;
-        else if (ev.type === "error") streamError = ev.message;
-      };
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        for (const ev of parser.push(decoder.decode(value, { stream: true }))) handle(ev);
-      }
-      for (const ev of parser.flush()) handle(ev);
-      if (opts.onCitations) opts.onCitations(citations); // 근거(출처)를 채팅으로(intents 반환 계약 불변)
-      if (streamError) throw new Error(streamError);
-      return finalIntents;
-    }
-
-    // ── 비스트리밍 경로(InlineEditPanel · back-compat) ───────────────────────────────────────────
-    const res = await fetch(`${BASE}/api/hwp-edit`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(requestBody),
+    return requestLabWorkspaceEdit({
+      selectionReady: selectionSyncRef.current,
+      fetcher: fetch,
+      base: BASE,
+      requestBody,
+      options: opts,
     });
-    if (!res.ok) {
-      let detail = `${res.status}`;
-      try {
-        const j = (await res.json()) as { error?: string };
-        if (j?.error) detail = j.error;
-      } catch {
-        /* 비-JSON 오류 본문 */
-      }
-      throw new Error(`AI 서버 오류: ${detail}`);
-    }
-    const data = (await res.json()) as { intents?: Intent[]; citations?: Citation[] };
-    // Feature A: 근거(출처)를 채팅으로 전달 — intents 반환 계약(Promise<Intent[]>)은 불변(InlineEditPanel 안전).
-    if (opts?.onCitations) opts.onCitations(data.citations ?? []);
-    return data.intents ?? [];
   }, [adapter, askDemoAiConsent, demoAiOn, demoAiTransport]);
 
   // R8: 폰트는 번들하지 않는다. 기본 NanumGothic 이 자동 등록되므로 PDF 는 곧바로 활성화되지만,

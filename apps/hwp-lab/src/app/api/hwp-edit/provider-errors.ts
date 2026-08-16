@@ -1,3 +1,6 @@
+import { ModelRuntimeError } from "../../../lib/models/runtime/errors";
+import type { PublicErrorCode } from "../../../lib/models/runtime/schemas";
+
 export const PROVIDER_ERROR_CODES = [
   "provider_auth_failed",
   "provider_rate_limited",
@@ -24,6 +27,8 @@ export function providerErrorForStatus(status: number): ProviderError {
   return new ProviderError("provider_unavailable");
 }
 
-export function publicProviderError(error: unknown): ProviderErrorCode {
-  return error instanceof ProviderError ? error.code : "provider_unavailable";
+export function publicProviderError(error: unknown): ProviderErrorCode | PublicErrorCode {
+  if (error instanceof ProviderError) return error.code;
+  if (error instanceof ModelRuntimeError) return error.code;
+  return "provider_unavailable";
 }

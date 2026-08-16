@@ -21,6 +21,7 @@ export type DirectCompletion = { readonly content: string; readonly citations: r
 export type OpenRouterDirectAdapter = {
   complete(request: DirectRequest): Promise<DirectCompletion>;
   stream(request: DirectRequest): Promise<ReadableStream<Uint8Array>>;
+  agentStream(request: { readonly key: string; readonly body: Readonly<Record<string, unknown>>; readonly signal: AbortSignal }): Promise<ReadableStream<Uint8Array>>;
 };
 
 function requestBody(request: DirectRequest, stream: boolean): Readonly<Record<string, unknown>> {
@@ -66,6 +67,26 @@ async function send(http: OpenRouterHttp, request: DirectRequest, stream: boolea
   return response;
 }
 
+async function sendAgentStream(http: OpenRouterHttp, request: { readonly key: string; readonly body: Readonly<Record<string, unknown>>; readonly signal: AbortSignal }): Promise<Response> {
+  let response: Response;
+  try {
+    response = await http.request({
+      url: openRouterEndpoint("/api/v1/chat/completions"),
+      method: "POST",
+      headers: headers(request.key),
+      body: { ...request.body, stream: true },
+      signal: request.signal,
+    });
+  } catch (error) {
+    if (request.signal.aborted) throw new ModelRuntimeError("runtime_cancelled");
+    if (isTimeout(error)) throw new ModelRuntimeError("runtime_timeout");
+    throw error;
+  }
+  if (response.status === 401 || response.status === 403) throw new ModelRuntimeError("provider_auth_failed");
+  if (!response.ok) throw new ModelRuntimeError("runtime_failed");
+  return response;
+}
+
 export function createOpenRouterDirectAdapter(http: OpenRouterHttp): OpenRouterDirectAdapter {
   return {
     async complete(request) {
@@ -77,6 +98,12 @@ export function createOpenRouterDirectAdapter(http: OpenRouterHttp): OpenRouterD
     },
     async stream(request) {
       const body = (await send(http, request, true)).body;
+      if (body === null) throw new ModelRuntimeError("runtime_failed");
+      return body;
+    },
+    async agentStream(request) {
+      const response = await sendAgentStream(http, request);
+      const body = response.body;
       if (body === null) throw new ModelRuntimeError("runtime_failed");
       return body;
     },
