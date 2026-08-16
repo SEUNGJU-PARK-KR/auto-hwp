@@ -5,6 +5,11 @@
 
 ---
 
+## 2026-08-16 (Codex) · #50 모델 제공자 허브 PR 인계 중단
+- Todo 11 수동 QA 증적(396/396, 집중 E2E 7/7, 공개 샘플 8쪽)을 확인했고 전역 fmt 차단은 vendored `external/rhwp`의 기존 줄바꿈 문제로 기록했다.
+- 실계정 OAuth는 에이전트가 실행하지 않았다. origin push가 HTTP 403으로 거부되어 PR은 생성되지 않았다.
+- 다음: 저장소 쓰기 권한 복구 뒤 draft PR 필수 checks 확인 후 사용자 병합 승인 대기.
+
 ## 2026-08-15 (Grok 4.6) · 병합은 묻고, UI는 브라우저 검수
 - #43: 에이전트는 PR에서 멈춤(사소·명시 머지 제외). UI는 chrome-devtools 실검수.
 - 전역 ~/.grok rules/skills + 레포 `.grok` 동기화. 다음: PR 승인 후 머지.

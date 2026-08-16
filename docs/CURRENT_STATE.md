@@ -3,6 +3,10 @@
 > 새 세션·compact 후 **이 파일 하나만 읽으면 재개할 수 있어야 한다.**
 > 갱신 시점: 작업 단위 완료 · 결정 확정 · 머지 직후 (보고보다 먼저). 프로토콜: `AGENTS.md` §세션 연속성.
 
+- 갱신: 2026-08-16 · Codex — **#50 모델 제공자 허브 구현·Todo 11 수동 QA 완료, draft PR 인계가 origin 쓰기 권한에서 중단**.
+  후보 SHA `39fedad5d1aa3db436358fe9b9d52485236f6764`, Todo 11은 앱 테스트 396/396·집중 E2E 7/7과 실제 공개 샘플 8쪽 렌더를 확인했다.
+  전역 full gate는 vendored `external/rhwp` 줄바꿈 fmt의 기존 차단으로 기록했으며, 실계정 OAuth는 에이전트가 실행하지 않았다. origin push가 HTTP 403으로 거부되어 PR은 생성되지 않았다; 다음: 저장소 쓰기 권한을 복구한 뒤 #50 draft PR과 필수 checks를 확인하고 병합 전 사용자 승인 대기.
+
 - 갱신: 2026-08-15 · Grok 4.6 — **에이전트 규율 #43 (PR만, 병합은 질문)**.
   #40/#41은 main `dbc76ef`에 이미 병합. 이번 브랜치 `docs/issue-43-ask-before-merge`:
   비사소 PR은 체크 green 후 멈추고 묻는다. UI는 chrome-devtools로 업로드/클릭
