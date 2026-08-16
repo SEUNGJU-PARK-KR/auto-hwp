@@ -60,6 +60,10 @@ export const PublicErrorCodeSchema = z.enum([
   "local_control_unavailable",
   "origin_forbidden",
   "session_missing",
+  "oauth_transaction_missing",
+  "oauth_transaction_mismatch",
+  "oauth_transaction_expired",
+  "oauth_transaction_replayed",
   "runtime_busy",
   "runtime_timeout",
   "runtime_cancelled",
@@ -67,13 +71,31 @@ export const PublicErrorCodeSchema = z.enum([
   "runtime_unavailable",
   "runtime_permission_denied",
   "runtime_failed",
+  "provider_runtime_incompatible",
+  "provider_auth_required",
+  "provider_auth_failed",
+  "provider_subscription_required",
+  "provider_policy_blocked",
+  "provider_disconnected",
+  "catalog_unavailable",
+  "model_unavailable",
+  "unsupported_capability",
 ]);
+
+export function publicErrorMessage(code: z.infer<typeof PublicErrorCodeSchema>): string {
+  return code;
+}
 
 export const PublicErrorSchema = z
   .object({
-    error: z.object({ code: PublicErrorCodeSchema, message: z.string().trim().min(1).max(160) }).strict(),
+    error: z.object({ code: PublicErrorCodeSchema, message: z.string().min(1).max(160) }).strict(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.error.message !== publicErrorMessage(value.error.code)) {
+      context.addIssue({ code: "custom", path: ["error", "message"], message: "public error message does not match code" });
+    }
+  });
 
 export type ProviderId = z.infer<typeof ProviderIdSchema>;
 export type ProviderStatus = z.infer<typeof ProviderStatusSchema>;
