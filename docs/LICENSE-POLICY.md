@@ -15,6 +15,11 @@
 ## 프로세스 격리 예외
 - **LibreOffice + H2Orestart (GPL)** 는 `soffice` CLI로 **out-of-process** 호출만 허용 — *정합성 오라클·읽기전용 폴백 전용*, 절대 링크/번들하지 않는다. (`hwp-oracle` 크레이트는 `std::process`로만 호출.)
 
+## GitHub Copilot CLI bundled redistribution
+- `apps/hwp-lab` pins `@github/copilot@1.0.80` only for the local model-runtime path. This unmodified bundled redistribution is only as part of auto-hwp's independently licensed application/service with material functionality beyond the CLI; it is never a standalone product.
+- The complete upstream GitHub Copilot CLI License and attribution are retained verbatim in `NOTICE`. Do not modify the CLI, remove notices, or use GitHub marks beyond identification required by that attribution.
+- `npm --prefix apps/hwp-lab run check:model-licenses` verifies the exact pin, resolved license metadata, installed license heading, and the verbatim NOTICE copy before release.
+
 ## 클린룸 경계
 - `hwpxlib`/`python-hwpx`의 **샘플 데이터(Apache-2.0)** 는 골든 코퍼스로 사용 가능.
 - 그 **코드는 참조 전용** — 동작을 Rust로 재구현(소스 복사 금지).

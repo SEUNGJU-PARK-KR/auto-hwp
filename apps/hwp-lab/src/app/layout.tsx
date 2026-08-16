@@ -4,6 +4,7 @@ import "@auto-hwp/react/styles.css";
 import "./globals.css";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import { AnalyticsConsent } from "@/components/AnalyticsConsent";
+import { DevelopmentDiagnostics } from "@/components/devtools/DevelopmentDiagnostics";
 
 // 정적 데모(GitHub Pages)는 basePath(/auto-hwp) 아래에 산다. OG/twitter 는 **절대 URL**만 유효하고
 // (스크래퍼가 상대경로를 못 푼다) favicon 링크는 basePath 접두가 필요하다 — 코드의 다른 절대경로
@@ -75,6 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         {children}
         <AnalyticsConsent />
+        {process.env.NODE_ENV === "development" ? <DevelopmentDiagnostics /> : null}
       </body>
     </html>
   );

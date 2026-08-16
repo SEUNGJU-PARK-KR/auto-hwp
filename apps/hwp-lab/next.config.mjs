@@ -35,6 +35,7 @@ const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'" +
     (isDevelopment ? " 'unsafe-eval'" : "") +
+    (isDevelopment ? " https://unpkg.com" : "") +
     (gaEnabled ? " https://www.googletagmanager.com" : ""),
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
