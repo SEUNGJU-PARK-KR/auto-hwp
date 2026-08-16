@@ -1,0 +1,335 @@
+.page {
+  min-height: 100vh;
+  background: var(--ah-bg);
+  color: var(--ah-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+}
+
+.main {
+  width: min(860px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 54px 0 88px;
+}
+
+.kicker,
+.eyebrow {
+  margin: 0;
+  color: var(--ah-accent-ink-2);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.main h1 {
+  max-width: 18ch;
+  margin: 10px 0 0;
+  color: var(--ah-fg-strong);
+  font-size: clamp(30px, 5vw, 44px);
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+  word-break: keep-all;
+}
+
+.lede {
+  max-width: 66ch;
+  margin: 16px 0 0;
+  color: var(--ah-muted);
+  font-size: 16px;
+  line-height: 1.75;
+  word-break: keep-all;
+}
+
+.controls {
+  display: grid;
+  gap: 16px;
+  margin-top: 32px;
+}
+
+.live {
+  min-height: 20px;
+  margin: 0;
+  color: var(--ah-muted);
+  font-size: 12px;
+}
+
+.guide,
+.providerCard,
+.staticNotice {
+  min-width: 0;
+  border: 1px solid var(--ah-line-2);
+  border-radius: 14px;
+  background: var(--ah-surface);
+}
+
+.guide {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+  box-shadow: var(--ah-shadow-card);
+}
+
+.guide h2,
+.providerHead h2 {
+  margin: 8px 0 0;
+  color: var(--ah-fg-strong);
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.guide p:not(.eyebrow),
+.providerHead p,
+.providerNote,
+.device span,
+.staticNotice p {
+  margin: 8px 0 0;
+  color: var(--ah-muted);
+  font-size: 13px;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+
+.guideActions,
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.guideActions form,
+.cardActions form {
+  margin: 0;
+}
+
+.primary,
+.secondary,
+.textButton {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.primary {
+  border: 1px solid var(--ah-accent);
+  background: var(--ah-accent);
+  color: var(--ah-paper);
+  box-shadow: var(--ah-shadow-accent);
+}
+
+.secondary {
+  border: 1px solid var(--ah-line-3);
+  background: var(--ah-surface-btn);
+  color: var(--ah-fg);
+}
+
+.textButton {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ah-accent-ink);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--ah-accent-ink);
+}
+
+.secondary:hover:not(:disabled),
+.textButton:hover:not(:disabled) {
+  border-color: var(--ah-line-4);
+  background: var(--ah-surface-hover);
+}
+
+.primary:focus-visible,
+.secondary:focus-visible,
+.textButton:focus-visible,
+.modelPicker select:focus-visible {
+  outline: 3px solid var(--ah-accent);
+  outline-offset: 2px;
+}
+
+.primary:disabled,
+.secondary:disabled,
+.textButton:disabled,
+.modelPicker select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.device {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--ah-accent-line);
+  border-radius: 10px;
+  background: var(--ah-accent-wash);
+}
+
+.device b {
+  color: var(--ah-fg-strong);
+  font-size: 12px;
+}
+
+.device code {
+  overflow-wrap: anywhere;
+  color: var(--ah-accent-ink-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.device span {
+  margin: 0;
+  font-size: 12px;
+}
+
+.providerCard {
+  padding: 20px;
+}
+
+.providerHead {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.providerHead h2 {
+  margin-top: 0;
+}
+
+.statusRows {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 6px;
+  min-width: 162px;
+  padding: 10px;
+  border: 1px solid var(--ah-line);
+  border-radius: 10px;
+  background: var(--ah-surface-3);
+}
+
+.statusRows span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+}
+
+.statusRows b {
+  color: var(--ah-muted);
+  font-weight: 650;
+}
+
+.statusRows i {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.ok { color: var(--ah-ok); }
+.warn { color: var(--ah-warn); }
+.danger { color: var(--ah-danger); }
+.muted { color: var(--ah-muted); }
+
+.cardActions {
+  margin-top: 16px;
+}
+
+.providerNote {
+  max-width: 72ch;
+}
+
+.modelPicker {
+  display: grid;
+  gap: 7px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ah-line);
+}
+
+.modelPicker label {
+  color: var(--ah-fg-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.modelPicker select {
+  width: min(100%, 480px);
+  min-height: 44px;
+  border: 1px solid var(--ah-line-3);
+  border-radius: 9px;
+  padding: 0 12px;
+  background: var(--ah-surface-3);
+  color: var(--ah-fg);
+  font: inherit;
+  font-size: 13px;
+}
+
+.modelHint {
+  min-height: 20px;
+  margin: 0;
+  color: var(--ah-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.guideComplete {
+  margin: 0;
+  color: var(--ah-ok);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.65;
+}
+
+.staticNotice {
+  margin-top: 32px;
+  padding: 20px;
+}
+
+.staticNotice b {
+  color: var(--ah-fg-strong);
+  font-size: 14px;
+}
+
+@media (max-width: 620px) {
+  .main {
+    width: min(100% - 28px, 860px);
+    padding-top: 38px;
+  }
+
+  .guide,
+  .providerCard {
+    padding: 16px;
+  }
+
+  .providerHead {
+    flex-direction: column;
+  }
+
+  .statusRows {
+    width: 100%;
+  }
+
+  .device {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .secondary,
+  .textButton {
+    transition: none;
+  }
+}
