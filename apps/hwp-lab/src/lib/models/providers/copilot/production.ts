@@ -15,7 +15,7 @@ export function createProductionCopilotService(dependencies: ProductionCopilotDe
     supervisor: dependencies.supervisor,
     createClient: dependencies.createClient,
     runtimePath: dependencies.runtime.executablePath,
-    loginCommand: { executable: dependencies.nodeExecutable, argv: [dependencies.runtime.loaderPath, "login"] },
+    loginCommand: { executable: dependencies.nodeExecutable, argv: [dependencies.runtime.loaderPath, "login", "--device-code"] },
     childEnvironment: dependencies.environment,
   });
 }

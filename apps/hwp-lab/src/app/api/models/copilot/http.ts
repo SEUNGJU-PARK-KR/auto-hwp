@@ -1,6 +1,6 @@
 import { getGlobalSessionStore, readSessionCookie } from "@/lib/models/runtime/session";
 import { guardRead, guardMutation, noStoreHeaders } from "@/lib/models/runtime/guards";
-import { toPublicError } from "@/lib/models/runtime/errors";
+import { ModelRuntimeError, toPublicError } from "@/lib/models/runtime/errors";
 import type { PublicErrorCode } from "@/lib/models/runtime/schemas";
 
 function environment() {
@@ -9,7 +9,7 @@ function environment() {
 }
 
 export function apiError(code: PublicErrorCode, status: number): Response {
-  return Response.json(toPublicError({ code }), { status, headers: noStoreHeaders() });
+  return Response.json(toPublicError(new ModelRuntimeError(code)), { status, headers: noStoreHeaders() });
 }
 
 export function sessionFor(request: Request, create: boolean): { readonly id: string; readonly cookie: string | undefined } | undefined {
